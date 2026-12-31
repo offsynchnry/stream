@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Restream</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <main>
+    <h1>Restream</h1>
+    <p class="muted">Paste a video link. This computer fetches it, and any device on your network can watch.</p>
+    <form id="add">
+      <label for="url">Video link (.mp4, .m3u8, …)</label>
+      <div class="row">
+        <input id="url" name="url" type="url" required autofocus autocomplete="off" placeholder="https://example.com/video.m3u8">
+        <button id="submit">Restream</button>
+      </div>
+      <details>
+        <summary>The site refuses the link?</summary>
+        <label for="referer">Page the video is normally played on (referer)</label>
+        <input id="referer" name="referer" type="url" autocomplete="off" placeholder="https://example.com/">
+      </details>
+      <p id="error" class="error" role="alert" hidden></p>
+    </form>
+    <h2>Streams</h2>
+    <p id="empty" class="muted">Nothing is being restreamed yet.</p>
+    <ul id="streams"></ul>
+  </main>
+  <template id="item">
+    <li>
+      <div class="title"><strong></strong> <span class="muted"></span></div>
+      <label>Watch in a browser <input class="watch" readonly></label>
+      <label>Open in VLC or a TV app <input class="media" readonly></label>
+      <div class="row">
+        <a class="button">Watch</a>
+        <button type="button" class="copy secondary">Copy watch link</button>
+        <button type="button" class="remove secondary">Remove</button>
+      </div>
+    </li>
+  </template>
+</body>
+</html>

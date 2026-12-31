@@ -1,0 +1,17 @@
+{
+  "name": "stream",
+  "version": "1.0.0",
+  "description": "Restream a video URL to other devices on the local network",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "test": "ALLOW_LOOPBACK=1 node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "hls.js": "^1.7.5"
+  }
+}
