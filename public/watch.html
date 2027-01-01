@@ -6,12 +6,13 @@
   <title>Restream</title>
   <link rel="stylesheet" href="/style.css">
   <script src="/hls.js" defer></script>
-  <script src="/watch.js" defer></script>
+  <script src="/watch.js" type="module"></script>
 </head>
 <body class="watching">
   <video id="video" controls autoplay playsinline></video>
   <footer>
     <a href="/">All streams</a>
+    <a href="/overview">Overview</a>
     <span id="name" class="muted"></span>
     <span id="error" class="error" role="alert"></span>
   </footer>

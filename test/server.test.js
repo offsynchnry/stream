@@ -2,7 +2,8 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import zlib from 'node:zlib';
-import { server } from '../server.js';
+import { server, extraServers, listen } from '../server.js';
+import { arrange } from '../public/layout.js';
 
 const FILE = Buffer.from(Array.from({ length: 5000 }, (_, i) => i % 251));
 const MASTER = '#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="en",URI="audio/en.m3u8"\n#EXT-X-STREAM-INF:BANDWIDTH=1\nlow/index.m3u8?t=1\n';
@@ -35,11 +36,11 @@ const origin = http.createServer((req, res) => {
 let base, up;
 before(async () => {
   await new Promise((r) => origin.listen(0, '127.0.0.1', r));
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  await listen(0, '127.0.0.1');
   up = `http://127.0.0.1:${origin.address().port}`;
   base = `http://127.0.0.1:${server.address().port}`;
 });
-after(() => { for (const s of [origin, server]) { s.close(); s.closeAllConnections(); } });
+after(() => { for (const s of [origin, server, ...extraServers]) { s.close(); s.closeAllConnections(); } });
 
 const add = async (url, referer) => {
   const res = await fetch(`${base}/api/streams`, {
@@ -101,4 +102,42 @@ test('removing a stream stops it', async () => {
   const s = await add(`${up}/movie.mp4`);
   await fetch(`${base}/api/streams/${s.id}`, { method: 'DELETE' });
   assert.equal((await fetch(base + s.mediaPath)).status, 404);
+});
+
+test('serves the overview, and its videos on extra ports', async () => {
+  const s = await add(`${up}/movie.mp4`);
+  const { streams, mediaPorts } = await (await fetch(`${base}/api/streams`)).json();
+  assert.ok(streams.some((other) => other.id === s.id));
+  assert.equal(mediaPorts.length, 3);
+
+  const page = await fetch(`${base}/overview`);
+  assert.equal(page.status, 200);
+  for (const port of mediaPorts) {
+    assert.ok(page.headers.get('content-security-policy').includes(` http://127.0.0.1:${port}`));
+    const file = await fetch(`http://127.0.0.1:${port}${s.mediaPath}`);
+    assert.deepEqual(Buffer.from(await file.arrayBuffer()), FILE);
+  }
+});
+
+test('arranges four videos as a 2x2 square that fills the window', () => {
+  const square = [[0, 0], [0.5, 0], [0, 0.5], [0.5, 0.5]].map(([x, y]) => ({ x, y, w: 0.5, h: 0.5 }));
+  assert.deepEqual(arrange(4, 'auto', 1920, 1000), square);
+  assert.deepEqual(arrange(4, '2', 500, 1000), square);
+});
+
+test('keeps every layout inside the window without overlaps', () => {
+  for (const layout of ['auto', '1', '2', '3', '4', 'large']) {
+    for (let count = 0; count <= 17; count++) {
+      const cells = arrange(count, layout, 1600, 900);
+      assert.equal(cells.length, count);
+      const e = 1e-9;
+      cells.forEach((a, i) => {
+        assert.ok(a.x >= -e && a.y >= -e && a.x + a.w <= 1 + e && a.y + a.h <= 1 + e, `${layout} ${count}`);
+        for (const b of cells.slice(i + 1)) {
+          const apart = a.x + a.w <= b.x + e || b.x + b.w <= a.x + e || a.y + a.h <= b.y + e || b.y + b.h <= a.y + e;
+          assert.ok(apart, `${layout} ${count}`);
+        }
+      });
+    }
+  }
 });

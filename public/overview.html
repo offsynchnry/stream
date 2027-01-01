@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Overview – Restream</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/hls.js" defer></script>
+  <script src="/overview.js" type="module"></script>
+</head>
+<body class="overview">
+  <header>
+    <a href="/">Add streams</a>
+    <ul id="links" aria-label="Streams"></ul>
+    <div id="layouts" role="group" aria-label="Layout">
+      <button type="button" data-layout="auto">Auto</button>
+      <span class="muted">Columns</span>
+      <button type="button" data-layout="1" title="1 column">1</button>
+      <button type="button" data-layout="2" title="2 columns">2</button>
+      <button type="button" data-layout="3" title="3 columns">3</button>
+      <button type="button" data-layout="4" title="4 columns">4</button>
+      <button type="button" data-layout="large">One large</button>
+    </div>
+    <button type="button" id="fullscreen">Fullscreen</button>
+    <span id="offline" class="error" role="alert" hidden>Restream server not reachable. Trying again…</span>
+  </header>
+  <div id="wall"><p id="empty" class="muted" hidden></p></div>
+
+  <template id="link">
+    <li>
+      <input type="checkbox">
+      <a target="_blank"></a>
+    </li>
+  </template>
+  <template id="tile">
+    <section class="tile">
+      <video controls autoplay playsinline></video>
+      <div class="tile-bar">
+        <button type="button" class="move" title="Drag onto another video to swap them (or use the arrow keys)"></button>
+        <button type="button" class="hide">Hide</button>
+      </div>
+      <div class="problem" hidden>
+        <p role="alert"></p>
+        <button type="button" class="retry">Try again</button>
+      </div>
+    </section>
+  </template>
+</body>
+</html>

@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT ?? 8080);
+const EXTRA_MEDIA_PORTS = 3;
 const UPSTREAM_TIMEOUT_MS = 20_000;
 const MAX_PLAYLIST_BYTES = 10 * 1024 * 1024;
 const USER_AGENT =
@@ -259,17 +260,25 @@ const STATIC = {
   '/': page('public/index.html', 'text/html; charset=utf-8'),
   '/app.js': page('public/app.js', 'text/javascript; charset=utf-8'),
   '/watch.js': page('public/watch.js', 'text/javascript; charset=utf-8'),
+  '/overview': page('public/overview.html', 'text/html; charset=utf-8'),
+  '/overview.js': page('public/overview.js', 'text/javascript; charset=utf-8'),
+  '/player.js': page('public/player.js', 'text/javascript; charset=utf-8'),
+  '/layout.js': page('public/layout.js', 'text/javascript; charset=utf-8'),
   '/style.css': page('public/style.css', 'text/css; charset=utf-8'),
   '/hls.js': page('node_modules/hls.js/dist/hls.min.js', 'text/javascript; charset=utf-8'),
 };
 const WATCH = page('public/watch.html', 'text/html; charset=utf-8');
 
 // Makes the browser itself refuse to contact anything but this server.
-const PAGE_CSP = "default-src 'self'; media-src 'self' blob:; worker-src 'self' blob:; img-src 'self' data:";
+function pageCsp(req) {
+  const host = /^[\w.-]+/.exec(req.headers.host ?? '')?.[0];
+  const media = host ? mediaPorts().map((port) => ` http://${host}:${port}`).join('') : '';
+  return `default-src 'self'; media-src 'self' blob:${media}; worker-src 'self' blob:; img-src 'self' data:`;
+}
 
-async function sendFile(res, { file, type }) {
+async function sendFile(req, res, { file, type }) {
   const data = await readFile(file);
-  res.writeHead(200, { 'Content-Type': type, 'Content-Security-Policy': PAGE_CSP, 'Cache-Control': 'no-cache' });
+  res.writeHead(200, { 'Content-Type': type, 'Content-Security-Policy': pageCsp(req), 'Cache-Control': 'no-cache' });
   res.end(data);
 }
 
@@ -303,12 +312,14 @@ async function handle(req, res) {
   const reading = req.method === 'GET' || req.method === 'HEAD';
   const [, root, id, ...rest] = pathname.split('/');
 
-  if (reading && Object.hasOwn(STATIC, pathname)) return sendFile(res, STATIC[pathname]);
-  if (reading && root === 'watch' && id) return sendFile(res, WATCH);
+  if (reading && Object.hasOwn(STATIC, pathname)) return sendFile(req, res, STATIC[pathname]);
+  if (reading && root === 'watch' && id) return sendFile(req, res, WATCH);
 
   if (root === 'api' && id === 'streams') {
     if (reading && !rest.length) {
-      return sendJson(res, 200, { lanOrigin: lanOrigins()[0] ?? null, streams: [...streams.values()].map(describe) });
+      return sendJson(res, 200, {
+        lanOrigin: lanOrigins()[0] ?? null, mediaPorts: mediaPorts(), streams: [...streams.values()].map(describe),
+      });
     }
     if (reading) return sendJson(res, 200, describe(findStream(rest[0])));
     if (req.method === 'POST' && !rest.length) return sendJson(res, 201, describe(await addStream(await readJson(req))));
@@ -328,13 +339,27 @@ async function handle(req, res) {
   throw new UserError('Not found.', 404);
 }
 
-export const server = http.createServer({ maxHeaderSize: 64 * 1024 }, (req, res) => {
+const createServer = () => http.createServer({ maxHeaderSize: 64 * 1024 }, (req, res) => {
   handle(req, res).catch((err) => {
     if (res.headersSent || res.destroyed) return res.destroy(); // viewer left, or upstream dropped mid-file
     if (!(err instanceof UserError)) console.error(err);
     sendJson(res, err.status ?? 500, { error: err instanceof UserError ? err.message : 'Something went wrong on the server.' });
   });
 });
+
+export const server = createServer();
+
+// Browsers open at most 6 connections per address, which a wall of video files
+// uses up. The same server on a few more ports (picked by the system) avoids that.
+export const extraServers = Array.from({ length: EXTRA_MEDIA_PORTS }, createServer);
+const mediaPorts = () => extraServers.filter((s) => s.listening).map((s) => s.address().port);
+
+export async function listen(port, host) {
+  await new Promise((resolve, reject) => server.once('error', reject).listen(port, host, resolve));
+  await Promise.all(extraServers.map((s) => new Promise((resolve) => {
+    s.once('error', resolve).listen(0, host, resolve); // optional, so carry on without it
+  })));
+}
 
 function lanOrigins() {
   const port = server.address()?.port ?? PORT;
@@ -347,18 +372,21 @@ function lanOrigins() {
 }
 
 async function main() {
-  server.on('error', (err) => {
+  try {
+    // IPv4 only: home routers often leave IPv6 devices reachable from the internet.
+    await listen(PORT, '0.0.0.0');
+  } catch (err) {
     console.error(err.code === 'EADDRINUSE'
       ? `Port ${PORT} is already in use. Try: PORT=${PORT + 1} npm start`
       : err.message);
     process.exit(1);
-  });
-  // IPv4 only: home routers often leave IPv6 devices reachable from the internet.
-  await new Promise((resolve) => server.listen(PORT, '0.0.0.0', resolve));
+  }
   const origins = lanOrigins();
   console.log('Restreamer is running. Open this on any device in your network:\n');
   for (const origin of origins) console.log(`  ${origin}`);
   if (!origins.length) console.log(`  http://localhost:${PORT} (no network connection found)`);
+
+  console.log(`\nAll videos on one page: ${origins[0] ?? `http://localhost:${PORT}`}/overview`);
 
   const [url, referer] = process.argv.slice(2);
   if (url) {
